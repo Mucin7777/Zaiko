@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>在庫台帳</title>
+<style>
+  :root{
+    --bg:#F5F6F2; --ink:#22302C; --sub:#6B7570; --line:#E1E4DD; --card:#FFFFFF;
+    --base:#2E6E5A; --base-soft:#E3EFE9;
+    --prep:#B9772E; --prep-soft:#F7ECDD;
+    --danger:#B4443C; --danger-soft:#F6E3E1;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
+    font-size:14px; padding-bottom:80px;
+  }
+  .wrap{max-width:1000px; margin:0 auto; padding:0 16px;}
+  header{padding-top:24px;}
+  .titlebar{display:flex; align-items:baseline; justify-content:space-between; gap:8px;}
+  h1{font-size:20px; letter-spacing:.05em;}
+  #saveState{font-size:11px; color:var(--sub);}
+  #saveState.error{color:var(--danger);}
+
+  .tabs{display:flex; margin-top:16px; border:1px solid var(--line); border-radius:12px; overflow:hidden;}
+  .tabs button{
+    flex:1; padding:10px 0; font-size:14px; font-weight:600; border:none;
+    background:var(--card); color:var(--sub); cursor:pointer;
+  }
+  .tabs button.on-base{background:var(--base); color:#fff;}
+  .tabs button.on-prep{background:var(--prep); color:#fff;}
+
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px;}
+  .row .lbl{font-size:11px; font-weight:600; color:var(--sub); white-space:nowrap;}
+
+  .chip{
+    font-size:13px; padding:4px 12px; border-radius:999px;
+    border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer;
+  }
+  .chip.active{color:#fff;}
+  .chip.active.tone-base{background:var(--base); border-color:var(--base);}
+  .chip.active.tone-prep{background:var(--prep); border-color:var(--prep);}
+  .chip.dashed{border-style:dashed; border-color:var(--sub); color:var(--sub);}
+  .linkdanger{font-size:11px; color:var(--danger); text-decoration:underline; background:none; border:none; cursor:pointer;}
+
+  input, select, textarea{
+    width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--line);
+    background:#fff; color:var(--ink); font-size:14px; font-family:inherit; outline:none;
+  }
+  input:focus, select:focus, textarea:focus{border-color:var(--sub);}
+
+  .searchrow{display:flex; gap:8px; margin-top:12px;}
+  .searchrow input{flex:1;}
+  .btn{
+    padding:8px 16px; border-radius:8px; border:none; cursor:pointer;
+    font-size:14px; font-weight:600; color:#fff; white-space:nowrap;
+  }
+  .btn.tone-base{background:var(--base);}
+  .btn.tone-prep{background:var(--prep);}
+  .btn.ghost{background:var(--card); color:var(--ink); border:1px solid var(--line); font-weight:400;}
+  .btn.danger{background:var(--danger);}
+  .btn:disabled{opacity:.4; cursor:default;}
+
+  .grid{
+    display:grid; gap:12px; margin-top:16px;
+    grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));
+  }
+  .carditem{
+    background:var(--card); border:1px solid var(--line); border-left-width:4px;
+    border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:8px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
+  }
+  .carditem.tone-base{border-left-color:var(--base);}
+  .carditem.tone-prep{border-left-color:var(--prep);}
+  .cardtop{display:flex; justify-content:space-between; align-items:flex-start; gap:8px;}
+  .cardname{font-weight:600; line-height:1.4;}
+  .tagrow{display:flex; gap:4px; flex-wrap:wrap; margin-top:4px;}
+  .tag{font-size:11px; padding:2px 8px; border-radius:999px; border:none; cursor:default;}
+  .tag.folder{background:none; border:1px solid var(--line); color:var(--sub); cursor:pointer;}
+  .tag.cat-base{background:var(--base-soft); color:var(--base);}
+  .tag.cat-prep{background:var(--prep-soft); color:var(--prep);}
+  .agebadge{font-size:11px; padding:2px 8px; border-radius:999px; font-weight:600; white-space:nowrap;}
+  .age-fresh{background:var(--base-soft); color:var(--base);}
+  .age-mid{background:var(--prep-soft); color:var(--prep);}
+  .age-old{background:var(--danger-soft); color:var(--danger);}
+
+  .meta{font-size:12px; color:var(--sub); line-height:1.7;}
+  .meta .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--ink);}
+  .meta .baselink{color:var(--base); text-decoration:underline; background:none; border:none; cursor:pointer; font-size:12px; padding:0;}
+
+  .cardfoot{
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+    border-top:1px solid var(--line); padding-top:8px; margin-top:4px;
+  }
+  .stepper{display:flex; align-items:center; gap:8px;}
+  .stepper button{
+    width:32px; height:32px; border-radius:8px; border:1px solid var(--line);
+    background:#fff; font-size:18px; line-height:1; cursor:pointer; color:var(--ink);
+  }
+  .qty{font-weight:700; font-size:18px; font-variant-numeric:tabular-nums;}
+  .qty.zero{color:var(--danger);}
+  .unit{font-size:11px; color:var(--sub);}
+  .cardbtns{display:flex; gap:4px;}
+  .cardbtns button{
+    font-size:11px; padding:6px 10px; border-radius:8px; cursor:pointer;
+    border:1px solid var(--line); background:#fff; color:var(--ink);
+  }
+  .cardbtns button.make{background:var(--prep); border-color:var(--prep); color:#fff; font-weight:600;}
+  .cardbtns button.del{color:var(--danger);}
+
+  .empty{text-align:center; padding:64px 0; color:var(--sub); font-size:13px;}
+
+  /* modal */
+  .overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:50;
+    display:flex; align-items:flex-end; justify-content:center;
+  }
+  @media(min-width:640px){ .overlay{align-items:center; padding:16px;} }
+  .modal{
+    background:var(--card); width:100%; max-width:440px; max-height:90vh; overflow-y:auto;
+    border-radius:16px 16px 0 0; padding:20px;
+  }
+  @media(min-width:640px){ .modal{border-radius:16px;} }
+  .modalhead{display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;}
+  .modalhead h2{font-size:16px;}
+  .modalhead h2.tone-base{color:var(--base);}
+  .modalhead h2.tone-prep{color:var(--prep);}
+  .xbtn{background:none; border:none; font-size:20px; color:var(--sub); cursor:pointer; padding:0 8px;}
+  .field{margin-bottom:12px;}
+  .field .flabel{font-size:11px; font-weight:600; color:var(--sub); display:block; margin-bottom:4px;}
+  .field .req{color:var(--danger);}
+  .twocol{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+  .modalfoot{display:flex; justify-content:flex-end; gap:8px; margin-top:20px;}
+
+  footer{
+    margin-top:32px; padding-top:16px; border-top:1px solid var(--line);
+    display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+  }
+  footer .note{font-size:11px; color:var(--sub); width:100%; margin-top:4px; line-height:1.6;}
+  .minibtn{
+    font-size:12px; padding:6px 12px; border-radius:8px; cursor:pointer;
+    border:1px solid var(--line); background:var(--card); color:var(--ink);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="titlebar">
+      <h1>在庫台帳</h1>
+      <span id="saveState"></span>
+    </div>
+    <div class="tabs">
+      <button id="tabBase" onclick="App.setTab('base')"></button>
+      <button id="tabPrep" onclick="App.setTab('prep')"></button>
+    </div>
+    <div class="row" id="folderRow"></div>
+    <div class="searchrow">
+      <input id="searchInput" placeholder="名前・購入先・商品番号・フォルダで検索" oninput="App.onSearch(this.value)">
+      <button class="btn tone-base" id="addBtn" onclick="App.openForm()">＋ 追加</button>
+    </div>
+    <div class="row" id="catRow"></div>
+  </header>
+
+  <main>
+    <div class="grid" id="cardGrid"></div>
+    <div class="empty" id="emptyMsg" style="display:none;"></div>
+  </main>
+
+  <footer>
+    <button class="minibtn" onclick="App.exportJSON()">📤 バックアップを保存（JSON）</button>
+    <button class="minibtn" onclick="document.getElementById('importFile').click()">📥 バックアップから復元</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="App.importJSON(this)">
+    <button class="minibtn" onclick="App.exportCSV()">📊 CSVで書き出し</button>
+    <p class="note">
+      データはこのブラウザ（この端末）の中だけに保存されます。別の端末に移すときや、ブラウザのデータ消去に備えて、ときどき「バックアップを保存」を押してJSONファイルを保管してください。
+    </p>
+  </footer>
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+"use strict";
+const KEY = "zaiko-v1";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36);
+const today = () => new Date().toISOString().slice(0,10);
+
+let data = { baseItems:[], prepItems:[], folders:[] };
+let ui = { tab:"base", query:"", cat:"すべて", folder:"all", addingFolder:false };
+
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw){
+      const p = JSON.parse(raw);
+      data = { baseItems:p.baseItems||[], prepItems:p.prepItems||[], folders:p.folders||[] };
+    }
+  }catch(e){ console.error(e); }
+}
+let saveTimer = null;
+function persist(){
+  showSave("saving");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(()=>{
+    try{
+      localStorage.setItem(KEY, JSON.stringify(data));
+      showSave("saved");
+      setTimeout(()=>showSave(""), 1500);
+    }catch(e){ showSave("error"); }
+  }, 300);
+}
+function showSave(s){
+  const el = $("saveState");
+  el.className = s === "error" ? "error" : "";
+  el.textContent = s === "saving" ? "保存中…" : s === "saved" ? "保存しました" : s === "error" ? "保存に失敗しました" : "";
+}
+
+const folderName = (id) => (data.folders.find(f=>f.id===id)||{}).name || "";
+const baseName = (id) => (data.baseItems.find(b=>b.id===id)||{}).name || "";
+const curList = () => ui.tab === "base" ? data.baseItems : data.prepItems;
+
+function daysAgo(dateStr){
+  if(!dateStr) return null;
+  const d = new Date(dateStr + "T00:00:00");
+  const now = new Date(); now.setHours(0,0,0,0);
+  const n = Math.round((now - d) / 86400000);
+  return isNaN(n) ? null : n;
+}
+function ageBadge(dateStr){
+  const n = daysAgo(dateStr);
+  if(n === null) return "";
+  const label = n <= 0 ? "今日作成" : n + "日前に作成";
+  const cls = n >= 30 ? "age-old" : n >= 7 ? "age-mid" : "age-fresh";
+  return '<span class="agebadge ' + cls + '">' + label + '</span>';
+}
+
+// ---------- render ----------
+function render(){
+  const tone = ui.tab === "base" ? "base" : "prep";
+
+  // tabs
+  $("tabBase").textContent = "元在庫（" + data.baseItems.length + "）";
+  $("tabPrep").textContent = "調製品（" + data.prepItems.length + "）";
+  $("tabBase").className = ui.tab === "base" ? "on-base" : "";
+  $("tabPrep").className = ui.tab === "prep" ? "on-prep" : "";
+  $("addBtn").className = "btn tone-" + tone;
+
+  // folders
+  const list = curList();
+  const countIn = (fid) => list.filter(i => fid === "none" ? !i.folderId : i.folderId === fid).length;
+  let fh = '<span class="lbl">📁 フォルダ</span>';
+  fh += chip("すべて", ui.folder === "all", tone, "App.setFolder('all')");
+  data.folders.forEach(f => {
+    fh += chip(esc(f.name) + "（" + countIn(f.id) + "）", ui.folder === f.id, tone, "App.setFolder('" + f.id + "')");
+  });
+  if(data.folders.length > 0 && list.some(i => !i.folderId)){
+    fh += chip("未分類（" + countIn("none") + "）", ui.folder === "none", tone, "App.setFolder('none')");
+  }
+  if(ui.addingFolder){
+    fh += '<span style="display:flex;gap:4px;align-items:center;">'
+       + '<input id="newFolderInput" placeholder="フォルダ名" style="width:140px;padding:4px 8px;" '
+       + 'onkeydown="if(event.key===\'Enter\')App.addFolder();if(event.key===\'Escape\')App.cancelFolder();">'
+       + '<button class="btn tone-' + tone + '" style="padding:4px 10px;font-size:12px;" onclick="App.addFolder()">作成</button>'
+       + '<button class="minibtn" onclick="App.cancelFolder()">×</button></span>';
+  }else{
+    fh += '<button class="chip dashed" onclick="App.startAddFolder()">＋ 新規フォルダ</button>';
+  }
+  if(ui.folder !== "all" && ui.folder !== "none"){
+    fh += '<button class="linkdanger" onclick="App.confirmDeleteFolder()">このフォルダを削除</button>';
+  }
+  $("folderRow").innerHTML = fh;
+  if(ui.addingFolder){ const inp = $("newFolderInput"); if(inp) inp.focus(); }
+
+  // categories
+  const cats = new Set();
+  [...data.baseItems, ...data.prepItems].forEach(i => { if(i.category) cats.add(i.category); });
+  const catArr = Array.from(cats).sort();
+  let ch = "";
+  if(catArr.length > 0){
+    ch = '<span class="lbl">🏷 カテゴリ</span>' + chip("すべて", ui.cat === "すべて", tone, "App.setCat('すべて')");
+    catArr.forEach(c => {
+      ch += chip(esc(c), ui.cat === c, tone, "App.setCat(" + JSON.stringify(c).replace(/"/g,"&quot;") + ")");
+    });
+  }
+  $("catRow").innerHTML = ch;
+
+  // cards
+  const q = ui.query.trim().toLowerCase();
+  const filtered = list.filter(i => {
+    const hitQ = !q || [i.name, i.supplier, i.productNo, i.note, i.dose, i.category, folderName(i.folderId)]
+      .filter(Boolean).some(v => String(v).toLowerCase().includes(q));
+    const hitC = ui.cat === "すべて" || i.category === ui.cat;
+    const hitF = ui.folder === "all" || (ui.folder === "none" ? !i.folderId : i.folderId === ui.folder);
+    return hitQ && hitC && hitF;
+  });
+
+  const grid = $("cardGrid"), empty = $("emptyMsg");
+  if(filtered.length === 0){
+    grid.innerHTML = "";
+    empty.style.display = "";
+    empty.textContent = list.length === 0
+      ? (ui.tab === "base"
+          ? "元在庫がまだありません。「＋ 追加」から登録してください。"
+          : "調製品がまだありません。元在庫のカードの「これから作る」からも登録できます。")
+      : "条件に合う項目がありません。";
+  }else{
+    empty.style.display = "none";
+    grid.innerHTML = filtered.map(item => cardHTML(item, tone)).join("");
+  }
+}
+
+function chip(label, active, tone, onclick){
+  return '<button class="chip' + (active ? " active tone-" + tone : "") + '" onclick="' + onclick + '">' + label + '</button>';
+}
+
+function cardHTML(item, tone){
+  const isBase = tone === "base";
+  let tags = "";
+  if(item.folderId && folderName(item.folderId)){
+    tags += '<button class="tag folder" onclick="App.setFolder(\'' + item.folderId + '\')">📁 ' + esc(folderName(item.folderId)) + '</button>';
+  }
+  if(item.category){
+    tags += '<span class="tag cat-' + tone + '">' + esc(item.category) + '</span>';
+  }
+  let meta = "";
+  if(isBase && item.supplier) meta += "<div>購入先：" + esc(item.supplier) + "</div>";
+  if(isBase && item.productNo) meta += '<div>商品番号：<span class="mono">' + esc(item.productNo) + "</span></div>";
+  if(item.dose) meta += "<div>用量・規格：" + esc(item.dose) + "</div>";
+  if(!isBase && item.baseId && baseName(item.baseId)){
+    meta += '<div>元在庫：<button class="baselink" onclick="App.jumpToBase(\'' + item.baseId + '\')">' + esc(baseName(item.baseId)) + "</button></div>";
+  }
+  if(!isBase && item.madeAt) meta += "<div>作成日：" + esc(item.madeAt) + "</div>";
+  if(item.note) meta += "<div>メモ：" + esc(item.note) + "</div>";
+
+  const qty = parseFloat(item.qty) || 0;
+  return '<div class="carditem tone-' + tone + '">'
+    + '<div class="cardtop"><div><div class="cardname">' + esc(item.name) + '</div>'
+    + (tags ? '<div class="tagrow">' + tags + "</div>" : "")
+    + "</div>" + (!isBase ? ageBadge(item.madeAt) : "") + "</div>"
+    + (meta ? '<div class="meta">' + meta + "</div>" : "")
+    + '<div class="cardfoot">'
+    + '<div class="stepper">'
+    + '<button onclick="App.bump(\'' + item.id + "',-1)\">−</button>"
+    + '<span class="qty' + (qty === 0 ? " zero" : "") + '">' + qty + "</span>"
+    + (item.unit ? '<span class="unit">' + esc(item.unit) + "</span>" : "")
+    + '<button onclick="App.bump(\'' + item.id + "',1)\">＋</button>"
+    + "</div>"
+    + '<div class="cardbtns">'
+    + (isBase ? '<button class="make" onclick="App.openMakeForm(\'' + item.id + '\')">これから作る</button>' : "")
+    + '<button onclick="App.openEdit(\'' + item.id + '\')">編集</button>'
+    + '<button class="del" onclick="App.confirmDelete(\'' + item.id + '\')">削除</button>'
+    + "</div></div></div>";
+}
+
+// ---------- modal ----------
+function closeModal(){ $("modalRoot").innerHTML = ""; }
+
+function formHTML(type, item, fromBase){
+  const isBase = type === "base";
+  const editing = !!item;
+  const f = item || {
+    id: uid(),
+    name: fromBase ? fromBase.name + "（調製）" : "",
+    category: fromBase ? (fromBase.category || "") : "",
+    folderId: fromBase ? (fromBase.folderId || "") : (ui.folder !== "all" && ui.folder !== "none" ? ui.folder : ""),
+    supplier:"", productNo:"", dose:"",
+    qty:1, unit: fromBase ? (fromBase.unit || "") : "",
+    note:"", baseId: fromBase ? fromBase.id : "", madeAt: today(),
+  };
+  const cats = new Set();
+  [...data.baseItems, ...data.prepItems].forEach(i => { if(i.category) cats.add(i.category); });
+
+  let h = '<div class="overlay" onclick="if(event.target===this)App.closeForm()"><div class="modal">';
+  h += '<div class="modalhead"><h2 class="tone-' + type + '">' + (editing ? "編集" : isBase ? "元在庫を追加" : "調製品を追加") + '</h2>'
+     + '<button class="xbtn" onclick="App.closeForm()">×</button></div>';
+  h += '<input type="hidden" id="f_id" value="' + f.id + '">';
+  h += '<input type="hidden" id="f_type" value="' + type + '">';
+  h += '<input type="hidden" id="f_editing" value="' + (editing ? "1" : "0") + '">';
+
+  h += field("名前", true, '<input id="f_name" value="' + esc(f.name) + '" placeholder="' + (isBase ? "例：消毒液 原液" : "例：消毒液 10倍希釈") + '">');
+
+  let fopt = '<option value="">未分類</option>';
+  data.folders.forEach(fd => { fopt += '<option value="' + fd.id + '"' + (f.folderId === fd.id ? " selected" : "") + ">" + esc(fd.name) + "</option>"; });
+  h += field("フォルダ", false, '<select id="f_folder">' + fopt + "</select>");
+
+  let dl = "";
+  cats.forEach(c => { dl += '<option value="' + esc(c) + '">'; });
+  h += field("カテゴリ（種類分け）", false,
+    '<input id="f_category" list="catlist" value="' + esc(f.category) + '" placeholder="例：洗浄剤 / 薬品 / 消耗品"><datalist id="catlist">' + dl + "</datalist>");
+
+  if(isBase){
+    h += field("購入先", false, '<input id="f_supplier" value="' + esc(f.supplier) + '" placeholder="例：〇〇商事">');
+    h += field("商品番号", false, '<input id="f_productNo" style="font-family:ui-monospace,monospace" value="' + esc(f.productNo) + '" placeholder="例：AB-1234">');
+  }else{
+    let bopt = '<option value="">（選択しない）</option>';
+    data.baseItems.forEach(b => { bopt += '<option value="' + b.id + '"' + (f.baseId === b.id ? " selected" : "") + ">" + esc(b.name) + "</option>"; });
+    h += field("元在庫（どれから作ったか）", false, '<select id="f_baseId">' + bopt + "</select>");
+    h += field("作成日", true, '<input type="date" id="f_madeAt" value="' + esc(f.madeAt) + '">');
+  }
+
+  h += field("用量・規格・濃度など", false, '<input id="f_dose" value="' + esc(f.dose) + '" placeholder="' + (isBase ? "例：500mL / 高濃度" : "例：10倍希釈 / 1回5mL") + '">');
+  h += '<div class="twocol">'
+     + field("数量", false, '<input type="number" min="0" step="any" id="f_qty" value="' + esc(f.qty) + '">')
+     + field("単位", false, '<input id="f_unit" value="' + esc(f.unit) + '" placeholder="本 / 個 / mL">')
+     + "</div>";
+  h += field("メモ", false, '<textarea id="f_note" style="min-height:60px">' + esc(f.note) + "</textarea>");
+
+  h += '<div class="modalfoot"><button class="btn ghost" onclick="App.closeForm()">キャンセル</button>'
+     + '<button class="btn tone-' + type + '" onclick="App.saveForm()">保存する</button></div>';
+  h += "</div></div>";
+  return h;
+}
+function field(label, req, inner){
+  return '<div class="field"><span class="flabel">' + label + (req ? ' <span class="req">*</span>' : "") + "</span>" + inner + "</div>";
+}
+
+function confirmHTML(msg, okAction){
+  return '<div class="overlay" onclick="if(event.target===this)App.closeForm()">'
+    + '<div class="modal" style="max-width:360px;border-radius:16px;">'
+    + '<p style="font-size:14px;line-height:1.7;">' + msg + "</p>"
+    + '<div class="modalfoot"><button class="btn ghost" onclick="App.closeForm()">キャンセル</button>'
+    + '<button class="btn danger" onclick="' + okAction + '">削除する</button></div></div></div>';
+}
+
+// ---------- App API ----------
+const App = {
+  setTab(t){ ui.tab = t; ui.cat = "すべて"; render(); },
+  setFolder(f){ ui.folder = f; render(); },
+  setCat(c){ ui.cat = c; render(); },
+  onSearch(v){ ui.query = v; render(); },
+  jumpToBase(id){
+    ui.tab = "base"; ui.folder = "all"; ui.cat = "すべて";
+    ui.query = baseName(id);
+    $("searchInput").value = ui.query;
+    render();
+  },
+
+  startAddFolder(){ ui.addingFolder = true; render(); },
+  cancelFolder(){ ui.addingFolder = false; render(); },
+  addFolder(){
+    const inp = $("newFolderInput");
+    const name = (inp ? inp.value : "").trim();
+    ui.addingFolder = false;
+    if(!name){ render(); return; }
+    if(data.folders.some(f => f.name === name)){ render(); return; }
+    const f = { id: uid(), name };
+    data.folders.push(f);
+    ui.folder = f.id;
+    persist(); render();
+  },
+  confirmDeleteFolder(){
+    const fid = ui.folder;
+    $("modalRoot").innerHTML = confirmHTML(
+      "フォルダ「" + esc(folderName(fid)) + "」を削除しますか？中の項目は消えず「未分類」に移動します。",
+      "App.deleteFolder('" + fid + "')"
+    );
+  },
+  deleteFolder(fid){
+    data.folders = data.folders.filter(f => f.id !== fid);
+    data.baseItems.forEach(i => { if(i.folderId === fid) i.folderId = ""; });
+    data.prepItems.forEach(i => { if(i.folderId === fid) i.folderId = ""; });
+    if(ui.folder === fid) ui.folder = "all";
+    closeModal(); persist(); render();
+  },
+
+  bump(id, d){
+    const arr = curList();
+    const it = arr.find(x => x.id === id);
+    if(!it) return;
+    it.qty = Math.max(0, (parseFloat(it.qty) || 0) + d);
+    persist(); render();
+  },
+
+  openForm(){ $("modalRoot").innerHTML = formHTML(ui.tab, null, null); $("f_name").focus(); },
+  openEdit(id){
+    const it = curList().find(x => x.id === id);
+    if(it) $("modalRoot").innerHTML = formHTML(ui.tab, it, null);
+  },
+  openMakeForm(baseId){
+    const b = data.baseItems.find(x => x.id === baseId);
+    if(b) $("modalRoot").innerHTML = formHTML("prep", null, b);
+  },
+  closeForm(){ closeModal(); },
+  saveForm(){
+    const type = $("f_type").value;
+    const isBase = type === "base";
+    const name = $("f_name").value.trim();
+    if(!name){ $("f_name").focus(); $("f_name").style.borderColor = "var(--danger)"; return; }
+    const item = {
+      id: $("f_id").value,
+      name,
+      folderId: $("f_folder").value,
+      category: $("f_category").value.trim(),
+      dose: $("f_dose").value.trim(),
+      qty: $("f_qty").value === "" ? 0 : Math.max(0, parseFloat($("f_qty").value) || 0),
+      unit: $("f_unit").value.trim(),
+      note: $("f_note").value.trim(),
+    };
+    if(isBase){
+      item.supplier = $("f_supplier").value.trim();
+      item.productNo = $("f_productNo").value.trim();
+    }else{
+      item.baseId = $("f_baseId").value;
+      item.madeAt = $("f_madeAt").value || today();
+    }
+    const key = isBase ? "baseItems" : "prepItems";
+    const arr = data[key];
+    const idx = arr.findIndex(x => x.id === item.id);
+    if(idx >= 0){ arr[idx] = Object.assign({}, arr[idx], item); }
+    else{ arr.unshift(item); }
+    if(!isBase && ui.tab === "base" && $("f_editing").value === "0"){
+      // 「これから作る」で追加した場合は調製品タブへ切替
+      ui.tab = "prep";
+    }
+    closeModal(); persist(); render();
+  },
+
+  confirmDelete(id){
+    const it = curList().find(x => x.id === id);
+    if(!it) return;
+    $("modalRoot").innerHTML = confirmHTML(
+      "「" + esc(it.name) + "」を削除しますか？この操作は取り消せません。",
+      "App.deleteItem('" + id + "')"
+    );
+  },
+  deleteItem(id){
+    const key = ui.tab === "base" ? "baseItems" : "prepItems";
+    data[key] = data[key].filter(x => x.id !== id);
+    closeModal(); persist(); render();
+  },
+
+  // ---------- backup ----------
+  exportJSON(){
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type:"application/json" });
+    dl(blob, "在庫台帳バックアップ_" + today() + ".json");
+  },
+  importJSON(input){
+    const file = input.files && input.files[0];
+    if(!file) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try{
+        const p = JSON.parse(r.result);
+        if(!p || !Array.isArray(p.baseItems) || !Array.isArray(p.prepItems)) throw new Error("format");
+        if(!confirm("現在のデータをバックアップの内容で置き換えます。よろしいですか？")) return;
+        data = { baseItems:p.baseItems, prepItems:p.prepItems, folders:p.folders || [] };
+        persist(); render();
+        alert("復元しました。");
+      }catch(e){
+        alert("読み込めませんでした。このアプリで保存したJSONファイルを選んでください。");
+      }finally{ input.value = ""; }
+    };
+    r.readAsText(file);
+  },
+  exportCSV(){
+    const rows = [["種別","名前","フォルダ","カテゴリ","購入先","商品番号","用量・規格","数量","単位","元在庫","作成日","メモ"]];
+    data.baseItems.forEach(i => rows.push(["元在庫", i.name, folderName(i.folderId), i.category, i.supplier, i.productNo, i.dose, i.qty, i.unit, "", "", i.note]));
+    data.prepItems.forEach(i => rows.push(["調製品", i.name, folderName(i.folderId), i.category, "", "", i.dose, i.qty, i.unit, baseName(i.baseId), i.madeAt, i.note]));
+    const csv = rows.map(r => r.map(v => '"' + String(v ?? "").replace(/"/g,'""') + '"').join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type:"text/csv" }); // BOM付き（Excelで文字化けしない）
+    dl(blob, "在庫台帳_" + today() + ".csv");
+  },
+};
+function dl(blob, filename){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+load();
+render();
+</script>
+</body>
+</html>
